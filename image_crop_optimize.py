@@ -29,8 +29,8 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-TARGET_WIDTH = 2288
-TARGET_HEIGHT = 1950
+TARGET_WIDTH = 1011
+TARGET_HEIGHT = 1138
 QUALITY = 80
 
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
@@ -75,7 +75,17 @@ def crop_and_optimize(src_path: Path, dest_path: Path, target_w: int, target_h: 
         cropped.save(dest_path.with_suffix(".jpg"), "JPEG", **save_kwargs)
 
 
-def process_folder(folder: Path, target_w: int, target_h: int, quality: int, name: str | None) -> None:
+def process_folder_iter(folder: Path, target_w: int, target_h: int, quality: int, name: str | None):
+    """Crop/optimize every supported image in `folder`, yielding progress events.
+
+    Shared by both the CLI (process_folder) and the web app, so both stay
+    behaviorally identical. Yields dicts:
+      {"type": "empty", "folder": str}
+      {"type": "start", "output_dir": str, "count": int, "label": str, "width": int, "height": int, "quality": int}
+      {"type": "progress", "index": int, "total": int, "src": str, "dest": str, "before": int, "after": int, "saved_pct": float}
+      {"type": "error", "index": int, "total": int, "src": str, "error": str}
+      {"type": "done", "output_dir": str, "total_before": int, "total_after": int}
+    """
     output_dir = folder / "optimized"
     output_dir.mkdir(exist_ok=True)
 
@@ -85,13 +95,15 @@ def process_folder(folder: Path, target_w: int, target_h: int, quality: int, nam
     ]
 
     if not files:
-        print(f"No supported images found in {folder}")
+        yield {"type": "empty", "folder": str(folder)}
         return
 
     slug = slugify(name) if name else None
     label = f'"{slug}_#"' if slug else "original filenames"
-    print(f"Found {len(files)} image(s). Cropping to {target_w}x{target_h}, "
-          f"optimizing at quality {quality}, naming as {label}...")
+    yield {
+        "type": "start", "output_dir": str(output_dir), "count": len(files),
+        "label": label, "width": target_w, "height": target_h, "quality": quality,
+    }
 
     total_before = 0
     total_after = 0
@@ -106,16 +118,35 @@ def process_folder(folder: Path, target_w: int, target_h: int, quality: int, nam
             total_before += before
             total_after += after
             saved_pct = (1 - after / before) * 100 if before else 0
-            print(f"[{i}/{len(files)}] {src_path.name} -> {out_name}: "
-                  f"{before/1024:.0f}KB -> {after/1024:.0f}KB ({saved_pct:.0f}% smaller)")
+            yield {
+                "type": "progress", "index": i, "total": len(files), "src": src_path.name,
+                "dest": out_name, "before": before, "after": after, "saved_pct": saved_pct,
+            }
         except Exception as e:
-            print(f"[{i}/{len(files)}] FAILED: {src_path.name} ({e})")
+            yield {"type": "error", "index": i, "total": len(files), "src": src_path.name, "error": str(e)}
 
-    if total_before:
-        overall_pct = (1 - total_after / total_before) * 100
-        print(f"\nTotal: {total_before/1024/1024:.1f}MB -> {total_after/1024/1024:.1f}MB "
-              f"({overall_pct:.0f}% smaller)")
-    print(f"Output saved in: {output_dir}")
+    yield {"type": "done", "output_dir": str(output_dir), "total_before": total_before, "total_after": total_after}
+
+
+def process_folder(folder: Path, target_w: int, target_h: int, quality: int, name: str | None) -> None:
+    for event in process_folder_iter(folder, target_w, target_h, quality, name):
+        t = event["type"]
+        if t == "empty":
+            print(f"No supported images found in {event['folder']}")
+        elif t == "start":
+            print(f"Found {event['count']} image(s). Cropping to {event['width']}x{event['height']}, "
+                  f"optimizing at quality {event['quality']}, naming as {event['label']}...")
+        elif t == "progress":
+            print(f"[{event['index']}/{event['total']}] {event['src']} -> {event['dest']}: "
+                  f"{event['before']/1024:.0f}KB -> {event['after']/1024:.0f}KB ({event['saved_pct']:.0f}% smaller)")
+        elif t == "error":
+            print(f"[{event['index']}/{event['total']}] FAILED: {event['src']} ({event['error']})")
+        elif t == "done":
+            if event["total_before"]:
+                overall_pct = (1 - event["total_after"] / event["total_before"]) * 100
+                print(f"\nTotal: {event['total_before']/1024/1024:.1f}MB -> {event['total_after']/1024/1024:.1f}MB "
+                      f"({overall_pct:.0f}% smaller)")
+            print(f"Output saved in: {event['output_dir']}")
 
 
 def main() -> None:

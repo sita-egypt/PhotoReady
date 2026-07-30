@@ -24,14 +24,32 @@ Running against 7 sample images: **227 MB → 4.1 MB (98% smaller)**.
 
 - Python 3.9+
 - [Pillow](https://pypi.org/project/pillow/)
+- [Flask](https://pypi.org/project/Flask/) (only needed for the web app)
 
 ```bash
-pip install Pillow
+pip install Pillow Flask
 ```
 
 ## Usage
 
-### Windows — double-click
+### Web app (recommended)
+
+Double-click `run_web.bat`, or run:
+
+```bash
+python app.py
+```
+
+This starts a local server and opens `http://127.0.0.1:5000` in your browser. From there you can:
+
+1. Click **Browse…** to pick the folder of original images (opens a native folder picker).
+2. Enter a name for the output images (optional — leave blank to keep original filenames).
+3. Set width, height, and JPEG quality.
+4. Click **Start conversion** and watch live progress until it's done.
+
+The server and browser both run on your own machine — no images leave your computer.
+
+### Windows — double-click (CLI)
 
 Double-click `image_crop_optimize.bat`. It will prompt for:
 
