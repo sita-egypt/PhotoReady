@@ -14,6 +14,17 @@
     </header>
 
     <main class="card">
+      {% if server_mode %}
+      <div class="field">
+        <label for="files">Original photos</label>
+        <div class="row">
+          <input type="text" id="folder" placeholder="No photos chosen" readonly>
+          <button type="button" id="browse-btn" class="secondary">Choose photos&hellip;</button>
+        </div>
+        <input type="file" id="files" accept="image/*" multiple hidden>
+        <p class="hint">Up to {{ max_mb }} MB per conversion. Results are kept for {{ keep_hours }} hours, then deleted.</p>
+      </div>
+      {% else %}
       <div class="field">
         <label for="folder">Original images folder</label>
         <div class="row">
@@ -21,6 +32,7 @@
           <button type="button" id="browse-btn" class="secondary">Browse&hellip;</button>
         </div>
       </div>
+      {% endif %}
 
       <div class="field">
         <label for="name">New name for the images</label>
@@ -51,9 +63,17 @@
 
       <div id="summary" class="summary" hidden></div>
 
+      <div id="results" class="results" hidden>
+        <a id="zip-link" class="button primary" href="#">Download all as a zip</a>
+        <button type="button" id="delete-btn" class="secondary">Delete these files now</button>
+        <div id="result-list" class="result-list"></div>
+      </div>
+
       <div id="log" class="log" hidden></div>
     </main>
   </div>
+
+  <script>window.SERVER_MODE = {{ 'true' if server_mode else 'false' }};</script>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>

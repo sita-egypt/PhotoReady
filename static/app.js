@@ -10,6 +10,13 @@ const statusText = document.getElementById("status-text");
 const progressFill = document.getElementById("progress-fill");
 const summaryBox = document.getElementById("summary");
 const logBox = document.getElementById("log");
+const filesInput = document.getElementById("files");
+const resultsBox = document.getElementById("results");
+const zipLink = document.getElementById("zip-link");
+const deleteBtn = document.getElementById("delete-btn");
+const resultList = document.getElementById("result-list");
+const SERVER_MODE = window.SERVER_MODE === true;
+let currentJob = null;
 
 let eventSource = null;
 
@@ -37,9 +44,20 @@ function resetOutputs() {
   logBox.hidden = true;
   logBox.innerHTML = "";
   progressFill.style.width = "0%";
+  if (resultsBox) { resultsBox.hidden = true; resultList.innerHTML = ""; }
 }
 
-browseBtn.addEventListener("click", async () => {
+if (SERVER_MODE) {
+  browseBtn.addEventListener("click", () => filesInput.click());
+  filesInput.addEventListener("change", () => {
+    const n = filesInput.files.length;
+    folderInput.value = n ? `${n} photo${n === 1 ? "" : "s"} chosen` : "";
+    startBtn.disabled = n === 0;
+    currentJob = null;
+  });
+}
+
+if (!SERVER_MODE) browseBtn.addEventListener("click", async () => {
   browseBtn.disabled = true;
   browseBtn.textContent = "Waiting for dialog…";
   try {
@@ -57,7 +75,18 @@ browseBtn.addEventListener("click", async () => {
   }
 });
 
-startBtn.addEventListener("click", () => {
+async function uploadPhotos() {
+  const form = new FormData();
+  for (const f of filesInput.files) form.append("files", f, f.name);
+  statusText.textContent = `Uploading ${filesInput.files.length} photo(s)…`;
+  const res = await fetch("/api/upload", { method: "POST", body: form });
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* not JSON */ }
+  if (!res.ok) throw new Error(data.error || (res.status === 413 ? "The photos are too big for one conversion." : "Upload failed (" + res.status + ")."));
+  return data.job;
+}
+
+startBtn.addEventListener("click", async () => {
   if (!folderInput.value) return;
 
   resetOutputs();
@@ -67,8 +96,21 @@ startBtn.addEventListener("click", () => {
   browseBtn.disabled = true;
   statusText.textContent = "Starting…";
 
+  if (SERVER_MODE) {
+    try {
+      if (currentJob) await fetch(`/api/job/${currentJob}/delete`, { method: "POST" });
+      currentJob = await uploadPhotos();
+    } catch (err) {
+      summaryBox.hidden = false;
+      summaryBox.className = "summary error";
+      summaryBox.textContent = err.message;
+      finish();
+      return;
+    }
+  }
+
   const params = new URLSearchParams({
-    folder: folderInput.value,
+    ...(SERVER_MODE ? { job: currentJob } : { folder: folderInput.value }),
     name: nameInput.value,
     width: widthInput.value,
     height: heightInput.value,
@@ -110,6 +152,7 @@ startBtn.addEventListener("click", () => {
         summaryBox.textContent = `Done! Saved to ${event.output_dir}`;
       }
       statusText.textContent = "Complete.";
+      if (SERVER_MODE) showResults();
       finish();
     }
   };
@@ -131,4 +174,32 @@ function finish() {
   }
   startBtn.disabled = false;
   browseBtn.disabled = false;
+}
+
+async function showResults() {
+  const res = await fetch(`/api/job/${currentJob}/results`);
+  const data = await res.json();
+  zipLink.href = `/api/job/${currentJob}/zip`;
+  resultList.innerHTML = "";
+  for (const name of data.files) {
+    const a = document.createElement("a");
+    a.href = `/files/${currentJob}/${encodeURIComponent(name)}`;
+    a.textContent = name;
+    a.download = name;
+    resultList.appendChild(a);
+  }
+  resultsBox.hidden = data.files.length === 0;
+}
+
+if (deleteBtn) {
+  deleteBtn.addEventListener("click", async () => {
+    if (!currentJob) return;
+    await fetch(`/api/job/${currentJob}/delete`, { method: "POST" });
+    currentJob = null;
+    resultsBox.hidden = true;
+    resultList.innerHTML = "";
+    summaryBox.hidden = false;
+    summaryBox.className = "summary ok";
+    summaryBox.textContent = "Deleted from the server.";
+  });
 }

@@ -117,6 +117,40 @@ your-folder/
     └── executive_lounge_2.jpg
 ```
 
+## Run it on a phone or a server
+
+PhotoReady can also run on an always-on device (an old Android phone running [Homedroid](https://github.com/sudiptacmd/homedroid), a Raspberry Pi, a small Linux box) so anyone on your network can use it from a browser. In this **server mode** the page asks you to *upload* photos instead of picking a folder, converts them in a private job folder, and gives you a **zip download** of the results. Nothing is written next to your originals.
+
+It is off unless you set environment variables, so the normal PC use above is unchanged.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PR_HOST` | `127.0.0.1` | Address to listen on. Use `0.0.0.0` to be reachable from the network. |
+| `PR_DIR` | *(none)* | Folder where uploads and results are kept. **Required** when `PR_HOST` is a network address. |
+| `PR_PORT` | `5000` | Port (`PORT` is also honoured). |
+| `PR_ALLOW` | private networks | Who may connect, as comma-separated CIDRs, e.g. `192.168.1.0/24`. |
+| `PR_MAX_MB` | `500` | Largest upload per conversion. |
+| `PR_KEEP_HOURS` | `24` | How long finished jobs are kept before they are deleted. |
+
+Example (Homedroid, Python runtime, start command `python3 app.py`, port 5000):
+
+```
+PR_HOST=0.0.0.0
+PR_PORT=5000
+PR_DIR=/root/photoready-data
+PR_ALLOW=192.168.1.0/24
+```
+
+`pip install -r requirements.txt` installs Flask and Pillow.
+
+Safeguards in server mode:
+
+- There is **no login**, so only networks in `PR_ALLOW` can connect. Do not expose it to the internet.
+- The folder picker and custom folders are switched off. Files only ever go to `PR_DIR`.
+- Uploaded file names are cleaned, only image types are accepted, and job ids are random, so one job can't reach another's files or anything outside `PR_DIR`.
+- Page requests must use an IP address or `localhost` as the host name, and POSTs must come from the same site.
+- Very large pictures (over 150 megapixels) are refused. Finished jobs are deleted after `PR_KEEP_HOURS`, or at once with the **Delete these files now** button.
+
 ## License
 
 MIT
